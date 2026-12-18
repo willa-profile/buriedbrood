@@ -19,7 +19,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -32,6 +32,24 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      # Коммитированный gradle.properties ужат под 2-ГБ песочницу Arena
+      # (-Xmx192m, ActiveProcessorCount=1, SerialGC, workers=1) и убивает
+      # скорость на 2-ядерном/7-ГБ раннере. Для CI задаём ресурсы раннера;
+      # сам файл в репозитории не изменяется.
+      - name: Tune Gradle for CI runner
+        run: |
+          cat > gradle.properties <<'EOF'
+          org.gradle.caching=true
+          org.gradle.parallel=false
+          org.gradle.workers.max=2
+          org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m
+          org.gradle.configureondemand=true
+          org.gradle.configuration-cache=false
+          net.minecraftforge.gradle.merge-source-sets=true
+          buriedbrood.decompileMemory=1536M
+          EOF
+          cat gradle.properties
 
       - name: Prepare GameTest server directory
         run: mkdir -p run && echo 'eula=true' > run/eula.txt
