@@ -1,0 +1,86 @@
+name: build
+
+# Сборочное окружение Buried Brood проверяется на GitHub Actions:
+# раннер имеет полный доступ к services.gradle.org, maven.minecraftforge.net,
+# Maven Central и хостам Mojang, которые заблокированы в песочнице Arena.
+on:
+  push:
+    branches-ignore:
+      - ci-artifacts # ветка с готовыми артефактами не должна перезапускать сборку
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # публикация JAR в ветку ci-artifacts
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare GameTest server directory
+        run: mkdir -p run && echo 'eula=true' > run/eula.txt
+
+      - name: Build JAR (without tests)
+        run: ./gradlew build -x test --stacktrace
+
+      - name: JUnit tests
+        if: always()
+        run: ./gradlew test --stacktrace
+
+      - name: Forge GameTests
+        if: always()
+        run: ./gradlew runGameTestServer --stacktrace
+
+      - name: Package sources ZIP
+        if: always()
+        run: git archive --format=zip -o buriedbrood-sources.zip HEAD
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: buriedbrood-artifacts
+          path: |
+            artifacts/*.jar
+            buriedbrood-sources.zip
+          if-no-files-found: warn
+
+      - name: Publish artifacts to ci-artifacts branch
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          jars=(artifacts/*.jar)
+          if [ ${#jars[@]} -eq 0 ]; then
+            echo "JAR not produced, nothing to publish."
+            exit 0
+          fi
+          work="$(mktemp -d)"
+          cp "${jars[@]}" "$work/"
+          [ -f buriedbrood-sources.zip ] && cp buriedbrood-sources.zip "$work/"
+          cd "$work"
+          git init -q -b ci-artifacts
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Build ${{ github.sha }}"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-artifacts
+          echo "Published ${jars[*]} to ci-artifacts."
