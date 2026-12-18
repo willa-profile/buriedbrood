@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "buriedbrood:embedded_state_preserves_components",
+  "environment": "minecraft:default",
+  "structure": "forge:empty3x3x3",
+  "max_ticks": 100
+}

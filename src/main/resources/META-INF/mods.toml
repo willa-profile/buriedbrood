@@ -1,0 +1,21 @@
+modLoader="javafml"
+loaderVersion="[66,)"
+license="MIT"
+[[mods]]
+modId="buriedbrood"
+version="1.0.0"
+displayName="Buried Brood"
+authors="Buried Brood"
+description='''Silverfish evolution and recoverable embedded weapons.'''
+[[dependencies.buriedbrood]]
+modId="forge"
+mandatory=true
+versionRange="[66.1.12,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.buriedbrood]]
+modId="minecraft"
+mandatory=true
+versionRange="[26.3,26.4)"
+ordering="NONE"
+side="BOTH"

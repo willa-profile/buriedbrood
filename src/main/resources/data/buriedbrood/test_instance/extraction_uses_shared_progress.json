@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "buriedbrood:extraction_uses_shared_progress",
+  "environment": "minecraft:default",
+  "structure": "forge:empty3x3x3",
+  "max_ticks": 80
+}

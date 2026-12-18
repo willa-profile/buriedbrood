@@ -1,0 +1,1 @@
+{"replace":false,"values":["#minecraft:swords","#minecraft:axes","#minecraft:spears","minecraft:trident","minecraft:mace",{"id":"#c:tools/melee_weapons","required":false},{"id":"#forge:tools/melee_weapons","required":false},{"id":"#c:tools/weapon","required":false}]}

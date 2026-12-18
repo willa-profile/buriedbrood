@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "buriedbrood:melee_real_attack",
+  "environment": "minecraft:default",
+  "structure": "forge:empty3x3x3",
+  "max_ticks": 120
+}

@@ -1,0 +1,42 @@
+# eclipse
+bin
+*.launch
+.settings
+.metadata
+.classpath
+.project
+
+# idea
+out
+*.ipr
+*.iws
+*.iml
+.idea
+
+# gradle
+build
+.gradle
+
+# other
+eclipse
+run
+
+# Files from Forge MDK
+forge_README.txt
+forge*changelog.txt
+
+# Local runtime data and generated files
+/logs/
+/crash-reports/
+/run/
+/build/
+/.gradle/
+/.build-tools/
+/artifacts/
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+/tools/

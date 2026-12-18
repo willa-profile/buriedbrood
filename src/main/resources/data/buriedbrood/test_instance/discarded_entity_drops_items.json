@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:function",
+  "function": "buriedbrood:discarded_entity_drops_items",
+  "environment": "minecraft:default",
+  "structure": "forge:empty3x3x3",
+  "max_ticks": 100
+}

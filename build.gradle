@@ -1,0 +1,82 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '[7.0.17,8)'
+    id 'com.diffplug.spotless' version '8.2.1'
+}
+
+version = '1.0.0'
+group = 'dev.buriedbrood'
+base { archivesName = 'buriedbrood' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+minecraft {
+    mavenizerArguments.addAll('--decompile-memory', providers.gradleProperty('buriedbrood.decompileMemory').getOrElse('768M'))
+    runs {
+        configureEach {
+            workingDir = layout.projectDirectory.dir('run')
+            systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
+        }
+        register('client')
+        register('server') { args '--nogui' }
+        register('gameTestServer') {
+            jvmArgs '-XX:MaxMetaspaceSize=256m'
+            systemProperty 'forge.enabledGameTestNamespaces', 'buriedbrood'
+            args '--tests', 'buriedbrood:*'
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency('net.minecraftforge:forge:26.3-66.1.12')
+    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+// Forge scans a merged runtime directory. Keep Java output separate from its
+// resource cleanup, then mirror only our package back after both tasks finish.
+afterEvaluate {
+    sourceSets.main.java.destinationDirectory = layout.buildDirectory.dir('classes/java/main')
+    sourceSets.main.output.classesDirs.setFrom(layout.buildDirectory.dir('sourceSets/main'))
+    sourceSets.main.output.classesDirs.builtBy(tasks.named('classes'))
+}
+tasks.named('classes') {
+    doLast {
+        project.sync { spec ->
+            spec.from layout.buildDirectory.dir('classes/java/main/dev')
+            spec.into layout.buildDirectory.dir('sourceSets/main/dev')
+        }
+    }
+}
+tasks.named('test') { useJUnitPlatform() }
+tasks.named('jar') {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn tasks.named('classes')
+    // Forge's runtime mirror is not a reliable incremental input for the JAR.
+    from layout.buildDirectory.dir('classes/java/main')
+    eachFile { details ->
+        if (details.path.startsWith('dev/') && details.file.toPath().startsWith(layout.buildDirectory.dir('sourceSets/main').get().asFile.toPath())) details.exclude()
+    }
+    exclude 'data/buriedbrood/test_instance/**'
+    destinationDirectory = layout.projectDirectory.dir('artifacts')
+    manifest { attributes 'MixinConfigs': 'buriedbrood.mixins.json' }
+}
+spotless {
+    enforceCheck false
+    java {
+        target 'src/*/java/**/*.java'
+        googleJavaFormat('1.28.0').aosp()
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+// Spotless remains available explicitly without making it a build prerequisite.
