@@ -1,0 +1,130 @@
+name: build
+
+# Сборочное окружение Buried Brood проверяется на GitHub Actions:
+# раннер имеет полный доступ к services.gradle.org, maven.minecraftforge.net,
+# Maven Central и хостам Mojang, которые заблокированы в песочнице Arena.
+on:
+  push:
+    branches-ignore:
+      - ci-artifacts # ветка с готовыми артефактами не должна перезапускать сборку
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # публикация JAR и диагностики в ветку ci-artifacts
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # Коммитированный gradle.properties ужат под 2-ГБ песочницу Arena.
+      # Для GitHub Actions задаём ресурсы доступного CI runner.
+      - name: Tune Gradle for CI runner
+        run: |
+          cat > gradle.properties <<'EOF'
+          org.gradle.caching=true
+          org.gradle.parallel=false
+          org.gradle.workers.max=2
+          org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m
+          org.gradle.configureondemand=true
+          org.gradle.configuration-cache=false
+          net.minecraftforge.gradle.merge-source-sets=true
+          buriedbrood.decompileMemory=1536M
+          EOF
+          cat gradle.properties
+
+      - name: Prepare artifact directory
+        run: mkdir -p artifacts
+
+      - name: Build JAR (without tests)
+        id: build
+        run: |
+          set -o pipefail
+          ./gradlew build -x test --stacktrace 2>&1 | tee artifacts/build.log
+
+      - name: JUnit tests
+        if: always()
+        run: |
+          mkdir -p artifacts
+          set -o pipefail
+          ./gradlew test --stacktrace 2>&1 | tee artifacts/junit.log
+
+      - name: Package sources ZIP
+        if: always()
+        run: git archive --format=zip -o buriedbrood-sources.zip HEAD
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: buriedbrood-artifacts
+          path: |
+            artifacts/*.jar
+            artifacts/*.log
+            buriedbrood-sources.zip
+            build/reports/tests/test/**
+            build/test-results/test/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Публикуем и успешную сборку, и диагностику неудачной.
+      # При падении Mavenizer build.log сохраняет полный вывод последнего запуска Gradle.
+      - name: Publish artifacts and diagnostics to ci-artifacts branch
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          work="$(mktemp -d)"
+          mkdir -p "$work/diagnostics"
+
+          jars=(artifacts/*.jar)
+          logs=(artifacts/*.log)
+          if [ ${#jars[@]} -gt 0 ]; then
+            cp "${jars[@]}" "$work/"
+          fi
+          if [ ${#logs[@]} -gt 0 ]; then
+            cp "${logs[@]}" "$work/diagnostics/"
+          fi
+          if [ -f buriedbrood-sources.zip ]; then
+            cp buriedbrood-sources.zip "$work/"
+          fi
+          if [ -d build/reports/tests/test ]; then
+            cp -a build/reports/tests/test "$work/junit-report"
+          fi
+          if [ -d build/test-results/test ]; then
+            cp -a build/test-results/test "$work/junit-results"
+          fi
+
+          {
+            echo "commit=${GITHUB_SHA}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "build_status=${{ steps.build.outcome }}"
+          } > "$work/BUILD-INFO.txt"
+
+          cd "$work"
+          git init -q -b ci-artifacts
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "CI result for ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-artifacts
+          echo "Published CI artifacts and diagnostics to ci-artifacts."
