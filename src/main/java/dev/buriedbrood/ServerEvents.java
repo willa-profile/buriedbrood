@@ -51,7 +51,7 @@ public final class ServerEvents {
     }
 
     private static void join(EntityJoinLevelEvent event) {
-        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof Silverfish fish)) return;
+        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof Silverfish fish) || fish.getType() != EntityTypes.SILVERFISH) return;
         SilverfishLogic.initialize(fish);
         if (fish.goalSelector.getAvailableGoals().stream().noneMatch(goal -> goal.getGoal() instanceof AbsorbBlocksGoal)) fish.goalSelector.addGoal(2, new AbsorbBlocksGoal(fish));
         SilverfishLogic.disableMerge(fish, EmbeddedState.read(fish));
@@ -67,7 +67,7 @@ public final class ServerEvents {
     private static void tick(LivingEvent.LivingTickEvent event) {
         if (event.getEntity().level().isClientSide()) return;
         MobReactions.tick(event.getEntity());
-        if (!(event.getEntity() instanceof Silverfish fish)) return;
+        if (!(event.getEntity() instanceof Silverfish fish) || fish.getType() != EntityTypes.SILVERFISH) return;
         var state = EmbeddedState.read(fish);
         SilverfishLogic.disableMerge(fish, state);
     }
