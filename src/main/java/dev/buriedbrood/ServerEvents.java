@@ -61,7 +61,7 @@ public final class ServerEvents {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof LivingEntity entity)) return;
         var reason = entity.getRemovalReason();
         if (entity.level() instanceof ServerLevel level) ExtractionManager.cancelEntity(level, entity, reason == net.minecraft.world.entity.Entity.RemovalReason.KILLED ? MobHoldManager.Reason.DEATH : MobHoldManager.Reason.UNLOAD);
-        if (EmbeddedRules.removalDrops(reason == net.minecraft.world.entity.Entity.RemovalReason.KILLED, reason == net.minecraft.world.entity.Entity.RemovalReason.DISCARDED)) EmbeddedState.dropAll(entity);
+        if (EmbeddedRules.removalDrops(removalCause(reason))) EmbeddedState.dropAll(entity);
     }
 
     private static void tick(LivingEvent.LivingTickEvent event) {
@@ -122,16 +122,21 @@ public final class ServerEvents {
 
     private static void drops(LivingDropsEvent event) {
         var entity = event.getEntity();
-        var state = EmbeddedState.read(entity);
-        if (state.items().isEmpty()) return;
-        var stacks = state.drain();
-        state.save(entity);
-        EmbeddedSync.send(entity, state);
-        for (var stack : stacks) {
+        for (var stack : EmbeddedState.drainForDrops(entity)) {
             var item = new net.minecraft.world.entity.item.ItemEntity(entity.level(), entity.getX(), entity.getY() + entity.getBbHeight() * 0.5, entity.getZ(), stack);
             item.setDefaultPickUpDelay();
             event.getDrops().add(item);
         }
+    }
+
+    private static EmbeddedRules.RemovalCause removalCause(net.minecraft.world.entity.Entity.RemovalReason reason) {
+        return switch (reason) {
+            case KILLED -> EmbeddedRules.RemovalCause.KILLED;
+            case DISCARDED -> EmbeddedRules.RemovalCause.DISCARDED;
+            case UNLOADED_TO_CHUNK -> EmbeddedRules.RemovalCause.UNLOADED_TO_CHUNK;
+            case UNLOADED_WITH_PLAYER -> EmbeddedRules.RemovalCause.UNLOADED_WITH_PLAYER;
+            case CHANGED_DIMENSION -> EmbeddedRules.RemovalCause.CHANGED_DIMENSION;
+        };
     }
 
     private static void removeBlock(ServerLevel level, BlockPos pos) {
