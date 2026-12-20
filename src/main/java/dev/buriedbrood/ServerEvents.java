@@ -61,7 +61,7 @@ public final class ServerEvents {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof LivingEntity entity)) return;
         var reason = entity.getRemovalReason();
         if (entity.level() instanceof ServerLevel level) ExtractionManager.cancelEntity(level, entity, reason == net.minecraft.world.entity.Entity.RemovalReason.KILLED ? MobHoldManager.Reason.DEATH : MobHoldManager.Reason.UNLOAD);
-        if (EmbeddedRules.removalDrops(removalCause(reason))) EmbeddedState.dropAll(entity);
+        if (reason != null && EmbeddedRules.removalDrops(removalCause(reason))) EmbeddedState.dropAll(entity);
     }
 
     private static void tick(LivingEvent.LivingTickEvent event) {
