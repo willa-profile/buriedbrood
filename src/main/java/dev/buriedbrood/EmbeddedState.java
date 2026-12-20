@@ -122,19 +122,28 @@ public final class EmbeddedState {
     public Optional<EmbeddedItem> selected() { return items.stream().findFirst(); }
 
     public List<ItemStack> drain() {
-        var result = items.stream().map(EmbeddedItem::copyStack).toList();
-        items.clear(); return result;
+        return EmbeddedRules.drainOnce(items).stream().map(EmbeddedItem::copyStack).toList();
     }
 
-    public static void dropAll(LivingEntity entity) {
+    /**
+     * Persists the empty state before returning the detached stacks. Both the
+     * death-drop event and the entity-leave event use this method, so whichever
+     * runs first consumes the stored items and the second becomes a no-op.
+     */
+    public static List<ItemStack> drainForDrops(LivingEntity entity) {
         var state = read(entity);
-        if (state.items.isEmpty()) return;
+        if (state.items.isEmpty()) return List.of();
         var copies = state.drain();
         state.save(entity);
         EmbeddedSync.send(entity, state);
-        for (var stack : copies) {
+        return copies;
+    }
+
+    public static void dropAll(LivingEntity entity) {
+        for (var stack : drainForDrops(entity)) {
             var item = new net.minecraft.world.entity.item.ItemEntity(entity.level(), entity.getX(), entity.getY() + entity.getBbHeight() * 0.5, entity.getZ(), stack);
-            item.setDefaultPickUpDelay(); entity.level().addFreshEntity(item);
+            item.setDefaultPickUpDelay();
+            entity.level().addFreshEntity(item);
         }
     }
 }

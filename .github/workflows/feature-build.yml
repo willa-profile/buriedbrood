@@ -1,0 +1,87 @@
+name: feature-build
+
+on:
+  push:
+    branches:
+      - feature/silverfish-brood-dungeon
+
+concurrency:
+  group: feature-build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 25 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Tune Gradle for CI runner
+        run: |
+          cat > gradle.properties <<'EOF'
+          org.gradle.caching=true
+          org.gradle.parallel=false
+          org.gradle.workers.max=2
+          org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m
+          org.gradle.configureondemand=true
+          org.gradle.configuration-cache=false
+          net.minecraftforge.gradle.merge-source-sets=true
+          buriedbrood.decompileMemory=1536M
+          EOF
+
+      - name: Build JAR (without tests)
+        timeout-minutes: 90
+        run: |
+          set -o pipefail
+          sh gradlew build -x test --stacktrace 2>&1 | tee build.log
+
+      - name: JUnit tests
+        run: |
+          set -o pipefail
+          sh gradlew test --stacktrace 2>&1 | tee junit.log
+
+      - name: Package sources ZIP
+        if: always()
+        run: git archive --format=zip -o buriedbrood-sources.zip HEAD
+
+      - name: Collect artifacts
+        if: always()
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist
+
+          for jar in artifacts/*.jar; do
+            name="$(basename "$jar" .jar)"
+            cp "$jar" "dist/${name}-${GITHUB_SHA::7}.jar"
+          done
+
+          [ -f buriedbrood-sources.zip ] && cp buriedbrood-sources.zip dist/ || true
+          [ -f build.log ] && cp build.log dist/ || true
+          [ -f junit.log ] && cp junit.log dist/ || true
+
+          if compgen -G 'dist/*.jar' > /dev/null; then
+            (cd dist && sha256sum *.jar > SHA256.txt)
+          fi
+
+          cat dist/SHA256.txt 2>/dev/null || true
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: buriedbrood-feature
+          path: dist/
+          if-no-files-found: warn

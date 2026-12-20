@@ -1,5 +1,6 @@
 package dev.buriedbrood;
 
+import java.util.List;
 import java.util.Random;
 
 public final class EmbeddedRules {
@@ -13,8 +14,27 @@ public final class EmbeddedRules {
         return min + random.nextInt(Math.max(1, max - min + 1));
     }
 
-    public static boolean removalDrops(boolean killed, boolean discarded) {
-        return killed || discarded;
+    public enum RemovalCause {
+        KILLED,
+        DISCARDED,
+        UNLOADED_TO_CHUNK,
+        UNLOADED_WITH_PLAYER,
+        CHANGED_DIMENSION
+    }
+
+    public static boolean removalDrops(RemovalCause cause) {
+        return cause == RemovalCause.KILLED || cause == RemovalCause.DISCARDED;
+    }
+
+    /**
+     * Takes a snapshot of the current entries and clears the source collection.
+     * Repeated calls therefore return entries only once, regardless of which
+     * removal event reaches the shared drain path first.
+     */
+    public static <T> List<T> drainOnce(List<T> entries) {
+        var drained = List.copyOf(entries);
+        entries.clear();
+        return drained;
     }
 
     public static int captureCount(int stack, int capacity) {

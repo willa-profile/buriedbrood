@@ -11,6 +11,7 @@ public final class BuriedBrood {
 
     public BuriedBrood(FMLJavaModLoadingContext context) {
         ModConfig.register(context);
+        ModEntities.register(context);
         EmbeddedSync.register();
         PhysicsSync.register();
         ServerEvents.register();
