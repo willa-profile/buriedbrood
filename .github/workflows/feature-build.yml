@@ -15,7 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@v7
 
@@ -27,6 +27,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+          cache-cleanup: always
 
       - name: Tune Gradle for CI runner
         run: |
@@ -42,7 +45,7 @@ jobs:
           EOF
 
       - name: Build JAR (without tests)
-        timeout-minutes: 90
+        timeout-minutes: 180
         run: |
           set -o pipefail
           sh gradlew build -x test --stacktrace 2>&1 | tee build.log
